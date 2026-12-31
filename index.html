@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>승경도: 숙종의 조정</title>
+<meta name="claude:search" content="조선 숙종 대를 배경으로 한 승경도 기반 관직 인생 보드게임을 웹에서 플레이하는 페이지입니다. 0단계 출사 준비부터 봉조하 은퇴까지 윤목과 이벤트 주사위로 진행하며, 붕당 공개·탄핵·환국이 있습니다. AI 봇과 대전하거나 AI끼리 수백 판을 돌리는 밸런스 시뮬레이션을 할 수 있습니다. 한지 질감의 보드판과 상태창, 기록 패널로 구성됩니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 놀이판 앞에 앉은 듯한 따뜻하고 약간 익살스러운 조선 놀이
+   IDEA: 승경도 놀이판 — 한지 위에 먹선으로 그은 관직 칸
+   PICTURE: 보드판 자체가 그림. 단계별 관복 색 띠와 칸마다 관직 이름
+   COLOUR and TYPE: 한지 아이보리, 먹, 주홍 인주 한 점, 단계별 녹·청·홍 / 나눔명조 제목, 고운돋움 본문
+   LAYOUT: 왼쪽 보드, 오른쪽 결정 패널·인물 상태·기록. 좁으면 세로로 쌓기 */
+:root{color-scheme:light dark;--bg:light-dark(#efe5cf,#1c1813);--paper:light-dark(#f8f1e0,#27211a);--ink:light-dark(#241c14,#eee3cc);--mute:light-dark(#6e604c,#a8987c);--line:light-dark(#c9b893,#4a3f31);--seal:#c0392b;--g1:#3f8a52;--g2:#2f5f9e;--g3:#b23a32}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Nanum Myeongjo",serif;margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1.5px solid var(--ink);background:var(--paper);border-radius:8px;padding:8px 12px;min-height:40px}
+button:hover:not(:disabled){background:var(--ink);color:var(--paper)}
+button:disabled{opacity:.38;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
+.primary{background:var(--seal);border-color:var(--seal);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#setup{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,48px) 16px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+.hero h1{font-size:clamp(34px,5vw,50px)}
+.hero p{color:var(--mute);margin:12px 0 0}
+.mini{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:12px;background:var(--paper);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 8px 0 var(--line)}
+.mini span{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font-size:18px;border:1px solid var(--line)}
+.panel{background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:18px;margin-top:22px}
+.slots{display:grid;gap:10px;margin:12px 0}
+.slot{display:grid;grid-template-columns:28px minmax(0,1fr) 120px;gap:10px;align-items:center}
+.slot i{width:24px;height:24px;border-radius:50%;display:block}
+.slot input,.slot select,#speed,#simN,#speed2{padding:8px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);min-height:40px;font-size:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.note{color:var(--mute);font-size:13px}
+#simOut table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+#simOut td,#simOut th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}
+#simOut td:first-child,#simOut th:first-child{text-align:left}
+@media(max-width:700px){.hero{grid-template-columns:1fr}}
+</style>
+<section id="setup">
+  <div class="hero">
+    <div>
+      <h1>승경도:<br>숙종의 조정</h1>
+      <p>출사부터 봉조하까지. 세 번의 환국을 견디고 가장 높은 이름을 남기세요. 0단계에서 자원을 모아 출신을 정하고, 매 턴 출근·수양·탄핵 중 하나를 고릅니다.</p>
+    </div>
+    <div class="mini" aria-hidden="true" id="mini"></div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:22px">참가자</h2>
+    <div class="slots" id="slots"></div>
+    <div class="row">
+      <label for="speed">AI 진행 속도</label>
+      <select id="speed"><option value="1.8">느리게</option><option value="1" selected>보통</option><option value="0.4">빠르게</option><option value="0">즉시</option></select>
+      <button class="primary" id="startBtn">게임 시작</button>
+    </div>
+    <p class="note">2~4명. 모든 자리를 AI로 두면 AI끼리 두는 판을 관전합니다. 사람이 여럿이면 한 화면에서 번갈아 둡니다.</p>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:22px">AI 밸런스 시뮬레이션</h2>
+    <p class="note">AI 4명끼리 여러 판을 빠르게 돌려 평균 라운드 수와 출신·붕당별 승률을 봅니다.</p>
+    <div class="row"><select id="simN"><option>100</option><option selected>300</option><option>1000</option></select><button id="simBtn">시뮬레이션 실행</button><span id="simProg" class="note"></span></div>
+    <div id="simOut"></div>
+  </div>
+</section>
+
+<style>
+#game{display:none}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px max(2vw,12px);border-bottom:1.5px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:5}
+.bar h1{font-size:20px;margin-right:auto}
+.chip{border:1.5px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:14px max(2vw,12px)}
+@media(max-width:1050px){.wrap{grid-template-columns:1fr}aside{order:-1}#log{max-height:200px}}
+@media(max-width:600px){.lane.wide{grid-template-columns:20px repeat(7,minmax(0,1fr))}.cell .e{display:none}.cell{min-height:56px;font-size:10px}.lane{grid-template-columns:20px repeat(10,minmax(0,1fr));gap:2px}.tok{width:22px;height:22px;font-size:11px;border-width:2px}.cell{min-height:64px;padding-bottom:26px}.cell .toks .tok{margin-left:-15px}}
+</style>
+<section id="game">
+  <div class="bar">
+    <h1>승경도: 숙종의 조정</h1>
+    <span class="chip" id="roundChip"></span>
+    <span class="chip" id="rulingChip"></span>
+    <label class="note" for="speed2">AI 속도</label>
+    <select id="speed2"><option value="1.8">느리게</option><option value="1">보통</option><option value="0.4">빠르게</option><option value="0">즉시</option></select>
+    <button id="newBtn">새 게임</button>
+  </div>
+  <div class="wrap">
+
+<style>
+#board{display:grid;gap:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border-width:1.5px;border-top:5px solid var(--sc);text-align:left;min-width:0;flex:1 1 150px}
+.tab small{font-size:12px;color:var(--mute);font-weight:400}
+.tab[aria-selected=true]{background:var(--ink);color:var(--paper)}
+.tab[aria-selected=true] small{color:var(--paper);opacity:.8}
+.follow{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute);min-height:40px}
+.follow input{width:18px;height:18px}
+.stage[hidden]{display:none}
+.lane.wide{grid-template-columns:38px repeat(14,minmax(0,1fr))}
+.finish{font-size:13px;color:var(--mute);margin:8px 4px 0}
+.stage{background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px 10px 12px;border-top:6px solid var(--sc)}
+.stage h3{font-size:16px;margin:2px 4px 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.stage h3 small{font-family:"Gowun Dodum";color:var(--mute);font-size:13px;font-weight:400}
+.lane{display:grid;grid-template-columns:38px repeat(10,minmax(0,1fr));gap:3px;margin-bottom:3px}
+.lane b{font-size:12px;writing-mode:vertical-rl;text-align:center;color:var(--mute);font-weight:400;align-self:center;justify-self:center}
+.cell{position:relative;min-height:84px;border:1px solid var(--line);border-radius:6px;padding:3px 4px 34px;background:var(--bg);font-size:11px;line-height:1.2;overflow:hidden}
+.cell .n{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+.cell .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.cell .e{font-size:10px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k-promo{background:light-dark(#e3efdd,#22301f)}.k-achieve{background:light-dark(#f6e8bf,#3a3018)}
+.k-demote,.k-fire,.k-exile{background:light-dark(#f4d9d2,#3d1f1b)}.k-event{background:light-dark(#e1e4f1,#20243a)}
+.k-sahun,.k-hwanguk,.k-rival,.k-sayak{background:light-dark(#ead6ea,#35203a);border-color:#8e5b8e}
+.k-gate,.k-sajo,.k-bong{border:2px solid var(--seal);font-weight:700}
+.toks{position:absolute;left:3px;right:3px;bottom:3px;display:flex;gap:2px;flex-wrap:wrap}
+.cell .toks{flex-wrap:nowrap;gap:0;padding-left:2px}
+.cell .toks .tok{margin-left:-13px;transition:margin .15s}
+.cell .toks .tok:first-child{margin-left:0}
+.cell .toks:hover .tok{margin-left:1px}
+.cell .toks .tok.cur{z-index:2}
+.cell.has{overflow:visible;z-index:1}
+.cell.has:hover{z-index:3}
+.tok{position:relative;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;border:3px solid;box-shadow:0 1px 3px #0006;flex:none}
+.tok.cur{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.18)}}
+.side-box{display:flex;gap:10px;flex-wrap:wrap}
+.side-box>div{flex:1 1 200px;background:var(--paper);border:1.5px dashed var(--line);border-radius:12px;padding:10px;min-height:56px}
+.side-box h3{font-size:14px;margin-bottom:6px}
+.side-box .toks{position:static}
+</style>
+    <div><div class="tabs" id="tabs" role="tablist" aria-label="단계"></div><div id="board" style="margin-top:10px"></div></div>
+
+<style>
+aside{display:grid;gap:12px;align-content:start}
+#act{background:var(--paper);border:2px solid var(--ink);border-radius:12px;padding:14px;box-shadow:0 5px 0 var(--line)}
+#act h3{font-size:18px;display:flex;gap:8px;align-items:center}
+#dice{display:flex;gap:10px;align-items:center;margin:10px 0;min-height:46px}
+#dice .face{font-size:30px;width:54px;height:46px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:8px;background:var(--bg);font-family:"Nanum Myeongjo",serif}
+#dice .face.pop{animation:pop .35s ease}
+@keyframes pop{from{transform:rotate(-20deg) scale(.6)}}
+#q{font-size:15px;margin:6px 0 10px}
+#opts{display:grid;gap:6px}
+#opts button{text-align:left}
+.pc{background:var(--paper);border:1.5px solid var(--line);border-left:8px solid var(--pc);border-radius:10px;padding:10px 12px;font-size:14px}
+.pc.on{outline:2.5px solid var(--pc)}
+.pc .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pc .top b{font-size:16px}
+.res{display:flex;gap:12px;flex-wrap:wrap;margin:4px 0}
+.badge{display:inline-block;border-radius:6px;padding:0 6px;margin:2px 4px 0 0;font-size:12px;background:var(--bg);border:1px solid var(--line)}
+.ring{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.peek{min-height:28px;padding:2px 8px;font-size:12px}
+#cardBox{background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px 14px}
+#cardBox .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+#cardBox .hd h3{font-size:16px}
+.pcard{position:relative;width:100%;max-width:300px;aspect-ratio:2/3;margin:0 auto;container-type:inline-size;background-size:100% 100%;border-radius:8px;box-shadow:0 6px 18px #0003;color:#241c14;font-family:"Gowun Dodum",sans-serif}
+.pcard.prep{background:linear-gradient(#f4ead3,#efe2c4);border:6px solid #9b6a2c;box-shadow:inset 0 0 0 3px #f5e7c8,inset 0 0 0 5px #9b6a2c,0 6px 18px #0003}
+.pcard .win{position:absolute;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.pcard.prep .win,.pcard.prep .row{border:1.5px solid #9b6a2c;border-radius:4px;background:#fbf4e4}
+.pcard.prep .win{border-radius:50% 50% 4px 4px/30% 30% 4px 4px}
+.pcard .win img{height:96%;width:auto;max-width:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #0003)}
+.pcard .win .big{align-self:center;font:800 9cqw "Nanum Myeongjo",serif;color:#7a5a2c;text-align:center;line-height:1.2}
+.pcard .tag{position:absolute;left:0;right:0;bottom:0;padding:1.2cqw 2cqw;background:linear-gradient(transparent,#241c14cc);color:#fff;font-size:3.6cqw;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard .tag b{font:800 4.6cqw "Nanum Myeongjo",serif}
+.pcard .row{position:absolute;display:flex;flex-direction:column;justify-content:center;padding:0 2.2cqw;font-size:3.1cqw;line-height:1.2;overflow:hidden}
+.pcard .row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard .row b{font-size:3.4cqw}
+.pcard .dot{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;font:800 3.6cqw "Nanum Myeongjo",serif}
+.pcard .med{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;text-align:center;line-height:1}
+.pcard .med b{font:800 5cqw "Nanum Myeongjo",serif}.pcard .med small{font-size:2.4cqw;display:block}
+.pcard .top{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;font-size:5cqw}
+.pcard .off{opacity:.45;text-decoration:line-through}
+.av{width:34px;height:34px;border-radius:50%;background-size:cover;background-position:center;border:3px solid var(--pc);flex:none;display:inline-grid;vertical-align:middle;place-items:center;font-size:16px;background-color:var(--bg)}
+.pc{cursor:pointer}.pc .top{align-items:center}.pc .who{display:flex;gap:8px;align-items:center}
+.tok.face{background-size:cover;background-position:center;font-size:0}
+.ico{height:1.5em;width:auto;vertical-align:middle;display:inline-block}
+.chip .ico{height:1.4em}
+.res .ico{height:1.6em}
+.badge .ico{height:1.3em}
+.pcard .top .ico{height:7.5cqw;width:auto;max-width:none;filter:drop-shadow(0 1px 1px #0005)}
+.pcard .med .ico{height:4.6cqw;display:block;margin:0 auto .3cqw}
+.pcard .med b{font-size:4.4cqw}
+.pcard .plaque{position:absolute;display:grid;place-items:center;font:800 3.8cqw "Nanum Myeongjo",serif;color:#fff8e6;text-shadow:0 1px 2px #3a2208;white-space:nowrap;overflow:hidden}
+.pcard .hy{position:absolute;right:3%;top:4%;height:34%;filter:drop-shadow(0 2px 2px #0006);transform:rotate(8deg)}
+#log{background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;max-height:340px;overflow:auto;font-size:13px}
+#log p{margin:0;padding:3px 0;border-bottom:1px dotted var(--line)}
+#log .good{color:light-dark(#2d6b3c,#8fd19e)}#log .bad{color:light-dark(#a3302a,#f09a90)}#log .party{color:light-dark(#5a3a8a,#c7a8f0)}
+#log .round,#log .sys{font-family:"Nanum Myeongjo",serif}
+</style>
+    <aside>
+      <div id="act"><h3 id="actTitle">준비 중</h3><div id="dice"></div><div id="q"></div><div id="opts"></div></div>
+      <div id="cardBox"></div>
+      <div id="players" style="display:grid;gap:8px"></div>
+      <div id="log" aria-live="polite"></div>
+    </aside>
+  </div>
+</section>
+
+<style>
+#modal{position:fixed;inset:0;background:#0008;display:none;place-items:center;padding:16px;z-index:10}
+#modal .box{background:var(--paper);border-radius:14px;padding:22px;max-width:760px;width:100%;max-height:90vh;overflow:auto;border:2px solid var(--ink)}
+#modal h2{font-size:28px;margin-bottom:6px}
+#modal table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+#modal td,#modal th{padding:6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#modal td:first-child,#modal th:first-child{text-align:left}
+</style>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+
+<script>
+// 이미지 연결표: 파일이 있으면 그림, 없으면 이모지를 씁니다.
+// 카드 좌표(layout)는 카드 이미지 크기에 대한 % 값입니다: win/rows = [왼쪽, 위, 너비, 높이], icons/meds/top = [중심 x, 중심 y].
+const ASSETS = {
+  char: { 선비:'img/char/seonbi.webp', 무장:'img/char/mujang.webp', 도련님:'img/char/doryeon.webp', 상인:'img/char/sangin.webp' },
+  face: { 선비:'img/face/seonbi.webp', 무장:'img/face/mujang.webp', 도련님:'img/face/doryeon.webp', 상인:'img/face/sangin.webp' },
+  card: {
+    문: { 1:'mungwan-danhak', 2:'mungwan-ssanghak' },   // 1 = 당하관(1·2단계, 단학), 2 = 당상관(3·4단계, 쌍학)
+    무: { 1:'mugwan-danho',  2:'mugwan-ssangho' },     // 1 = 당하관(1·2단계, 단호), 2 = 당상관(3·4단계, 쌍호)
+    file: k => 'img/card/'+k+'.webp',
+    prep: 'img/card/prep.webp'                          // 0단계 기본 카드 (아래 이름패에 플레이어 이름)
+  },
+  party: { 노론:'img/party/noron.webp', 소론:'img/party/soron.webp', 남인:'img/party/namin.webp', 척신:'img/party/cheoksin.webp' },
+  hyeong: 'img/icon/hyeongteul.webp',
+  res: { ab:'img/res/ability.webp', ach:'img/res/achieve.webp', wl:'img/res/wealth.webp' },
+  layout: {"mungwan-danhak": {"win": [15.29, 11.9, 69.08, 30.51], "rows": [[21.43, 74.63, 62.5, 3.65], [21.43, 80.21, 62.5, 3.65], [21.43, 86.16, 62.5, 3.72]], "icons": [[18.64, 76.41], [18.64, 82.07], [18.64, 88.02]], "meds": [[32.92, 94.12], [49.44, 93.9], [65.18, 94.12]], "top": [49.44, 6.1], "r": 4.24, "ir": 1.56}, "mungwan-ssanghak": {"win": [13.62, 8.33, 72.88, 31.85], "rows": [[20.09, 72.17, 66.74, 5.21], [20.09, 79.46, 66.74, 5.21], [20.09, 86.76, 66.74, 5.21]], "icons": [[15.62, 74.78], [15.62, 82.07], [15.62, 89.36]], "meds": [[35.49, 96.06], [49.22, 96.06], [62.83, 96.06]], "top": [49.44, 4.61], "r": 3.79, "ir": 3.79}, "mugwan-danho": {"win": [13.62, 8.18, 73.21, 30.88], "rows": [[20.98, 68.82, 65.18, 5.8], [20.98, 77.38, 65.18, 5.8], [20.98, 85.94, 65.18, 5.8]], "icons": [[16.29, 71.65], [16.29, 80.21], [16.29, 88.76]], "meds": [[38.17, 96.21], [49.44, 96.06], [61.72, 96.21]], "top": [49.44, 3.42], "r": 4.02, "ir": 4.02}, "mugwan-ssangho": {"win": [13.62, 8.04, 73.21, 30.8], "rows": [[20.76, 69.05, 65.4, 5.95], [20.76, 77.68, 65.4, 5.8], [20.76, 86.31, 65.4, 5.8]], "icons": [[16.18, 71.88], [16.18, 80.51], [16.18, 89.14]], "meds": [[38.06, 96.43], [49.44, 96.43], [61.94, 96.43]], "top": [49.44, 3.27], "r": 4.02, "ir": 4.02}}
+};
+ASSETS.layout.prep = {"win": [15.62, 11.16, 68.86, 48.36], "plaque": [39.29, 60.12, 22.1, 5.06], "rows": [[18.75, 66.37, 68.08, 6.77], [18.75, 74.4, 68.08, 6.77], [18.75, 82.44, 68.08, 6.77]], "icons": [[15.29, 69.72], [15.29, 77.83], [15.29, 85.79]], "meds": [[39.84, 93.23], [49.89, 93.23], [60.27, 93.23]], "top": [49.89, 6.32], "r": 4.46, "ir": 1.9};
+
+</script>
+<script>
+// ===================== 데이터 =====================
+const FACES = ['붓','엽전','칼','호패','임금','구름'];
+const FACE_ICON = {붓:'🖌️',엽전:'🪙',칼:'⛓️',호패:'🏷️',임금:'👑',구름:'☁️'};
+const YUNMOK = ['一','二','三','四','五'];
+const PARTIES = ['노론','소론','남인','척신'];
+const PARTY_INFO = {
+  노론:{icon:'🌲',color:'#2b3a67',desc:'탄핵 판정에서 호패도 성공, 무고죄 없음, 턴마다 행동과 별도로 탄핵 1회'},
+  소론:{icon:'🎋',color:'#7a8a7a',desc:'문관 청요직 칸 업적 +1, 불명예 0개면 +10점'},
+  남인:{icon:'🌸',color:'#b3362f',desc:'환국 유배자마다 능력/재산 1개 흡수'},
+  척신:{icon:'🐦',color:'#c99a1e',desc:'사헌부 기준치 +2, 탄핵 방어 비용 1'}
+};
+const ORIGINS = {
+  선비:{icon:'🖌️',route:'문과',desc:'청요직 칸 능력 +1 · 경연(능력2, 윤목 ±1, 단계마다 2회) · 탄핵 방어 +1'},
+  무장:{icon:'⚔️',route:'무과',desc:'변방 칸 업적 +1 · 돌파(능력2, 처벌 무효 시도) · 문반의 벽: 정1품 관문 업적 11 필요 (다른 출신 8)'},
+  도련님:{icon:'🎩',route:'음서',desc:'5칸 앞 출발 · 뒷배(파직 무효, 단계마다 1회) · 집안 연줄(이웃 칸 효과, 3회) · 등과(능력 2) 전 업적 칸 무효'},
+  상인:{icon:'🪙',route:'공명첩',desc:'칸·이벤트 재산 +1 (수양 제외) · 뇌물(2: 윤목±1, 4: 벌칙 면제) · 사헌부 기준 −2, 불명예 2배'}
+};
+const GAMUN = {
+  '명문가':{ab:1,wl:1,desc:'능력+1 재산+1, 음서 자격'},
+  '향반':{ab:2,wl:0,desc:'능력+2'},
+  '무반가':{ab:1,wl:0,desc:'능력+1, 무과 출사 시 업적+1'},
+  '중인·상인가':{ab:0,wl:2,desc:'재산+2, 문과 조건 능력 5'}
+};
+const SPEC = {1:['start'],2:['ability',1],3:['event'],4:['achieve'],5:['ability',1],6:['promo',2],7:['demote',2],8:['ability',1],9:['promo',2],10:['event'],11:['wealth',1],12:['promo',2],
+13:['start'],14:['wealth',2],15:['achieve'],16:['promo',2],17:['event'],18:['wealth',1],19:['wealth',2],20:['promo',2],21:['sahun'],22:['achieve'],23:['demote',3],24:['promo',3],25:['wealth',2],26:['event'],27:['ability',1],28:['promo',2],29:['achieve'],30:['fire'],31:['event'],32:['promo',3],
+33:['gate'],34:['ability',1],35:['event'],36:['promo',2],37:['achieve'],38:['exile'],39:['wealth',2],40:['hwanguk'],41:['rival'],42:['promo',3],43:['achieve'],44:['event'],45:['demote',3],46:['promo',2],47:['wealth',2],48:['hwanguk'],49:['fire'],50:['event'],51:['achieve'],52:['promo',3],53:['hwanguk'],54:['ability',1],55:['event'],56:['exile'],57:['achieve'],58:['promo',2],59:['event'],60:['promo',2],
+61:['start'],62:['promo',2],63:['event'],64:['achieve'],65:['sayak'],66:['promo',3],67:['wealth',3],68:['gate'],69:['event'],70:['achieve'],71:['sayak'],72:['promo',2],73:['promo',2],74:['sajo'],75:['bong']};
+const NAMES = {
+ 문:[null,'승문원 부정자','성균관 학유','면신례','예문관 검열','교서관 정자','홍문관 정자','종묘서 봉사: 제사 소홀','승문원 저작','예문관 대교','사가독서','사섬시 직장','승정원 주서',
+  '출륙: 봉상시 주부','현감','사간원 정언','이조좌랑','암행어사','호조좌랑','현령','홍문관 부교리','사헌부 지평','홍문관 교리','예조정랑: 외교 문서 오류','이조정랑','군수','중시','홍문관 부응교','홍문관 응교','사간원 사간','도호부사: 민란','상소 파동','홍문관 직제학',
+  '통정대부 가자','동부승지','경연 참찬관','좌승지','사간원 대사간','갑인예송 여파','나주목사','경신환국','대간 합계','도승지','홍문관 부제학','유생 권당','이조참의: 청탁 연루','병조참판 (가선대부)','경상도 관찰사','기사환국','한성부 좌윤: 대화재','옥사 국문','사헌부 대사헌','이조참판','갑술환국','예문관 제학','을병대기근 구휼','무고의 옥','홍문관 제학','호조참판','연행사 부사','자헌대부 가자'],
+ 무:[null,'부사용','훈련원 습독관','면신례','권관','사용','선전관','부사맹: 순라 소홀','훈련원 봉사','사맹','시사(試射)','부사정','훈련원 참군',
+  '출륙: 훈련원 주부','현감 겸 절제도위','북방 6진 파견','참상 선전관','초량왜관 경비','사복시 판관','감목관','부사직','사헌부 감찰','압록강 진보 수비','군기시 첨정: 화약고 사고','훈련원 첨정','수군 만호','관무재','부호군','수군 우후','통제영 근무','첨절제사: 군량 횡령','군영 소요 진압','훈련원 정',
+  '절충장군 가자','첨지중추부사','열무(閱武)','상호군','의주 국경 방어','병권 남용 탄핵','경상좌도 수군절도사','경신환국','대간 합계','훈련원 도정','강화 진무영 창설','장길산 토벌','전선 관리 부실','병마절도사 (가선대부)','방어사','기사환국','포도대장: 치안 실패','궁궐 숙위','금위영 창설','어영대장','갑술환국','동지중추부사','을병대기근 구휼','무고의 옥','백두산 정계','총융사','북한산성 축성','훈련대장 (자헌대부)'],
+ x:{61:'판서 · 도총관 (합류)',62:'의정부 우참찬',63:'한성판윤',64:'대청 사행 정사',65:'기사환국의 그림자',66:'의정부 좌찬성',67:'공신 녹훈',68:'우의정 제수',69:'좌의정',70:'실록청 총재관 · 삼군문 도제조',71:'왕의 진노',72:'영의정',73:'영중추부사',74:'사조(辭朝)',75:'봉조하(奉朝賀)'}
+};
+const TYPE_INFO = {start:['🏁','시작'],gate:['🚪','관문'],promo:['⬆️','승진'],achieve:['🏅','업적'],ability:['🧠','능력'],wealth:['🪙','재산'],demote:['⚠️','강등'],fire:['⚠️','파직'],exile:['⚠️','유배'],event:['🎲','이벤트'],sahun:['🔍','사헌부'],hwanguk:['🌀','환국'],rival:['⚔️','정적 탄핵'],sayak:['☠️','사약'],sajo:['🏯','사조'],bong:['🏯','봉조하']};
+const STAGE_START = [0,1,13,33,61];
+const RULES = {gate68:8, gate68Mujang:11, bribeDice:2, bribeFine:4, sayakCost:5, merchantBonus:1, merchantRest:false, impDef:2, gyeongUses:2, yeonjul:3, deunggwaCost:2, doryeonStart:6, stageBase:[0,1,2,3], noronNoFalse:true, exileActions:true, failStreak:true, letterCost:2, noronContrib:1, aiNoronImp:0.4, noronFreeImp:true, naminMax:9};
+const LUCK_FACES=['임금','호패','붓','엽전','구름','칼'];  // 실패 누적 시 성공으로 치는 면이 이 순서로 늘어남
+// 단계 완주 보상: k단계를 r번째(0부터)로 끝내면 stageBase[k] × (인원 − 1 − r)점
+function stageReward(k,rank,n){ return Math.max(0,(RULES.stageBase[k]||0)*(n-1-rank)); }
+function gateNeed(p){ return p.origin==='무장'?RULES.gate68Mujang:RULES.gate68; }
+const STAGE_NAME = ['출사 전','1단계 참하관','2단계 참상관','3단계 당상관','4단계 재상'];
+function stageOf(pos){ return pos<=0?0: pos<=12?1: pos<=32?2: pos<=60?3: 4; }
+function cellName(track,pos){ return pos>60 ? NAMES.x[pos] : NAMES[track||'문'][pos]; }
+function effectText(spec){
+  const [t,v]=spec;
+  return ({start:'효과 없음',gate:'반드시 멈춤 · 조건 확인',promo:`승진 +${v}`,achieve:'업적 +1',ability:`능력 +${v}`,wealth:`재산 +${v}`,demote:`강등 ${v}`,fire:'파직 (불명예 +1)',exile:'유배 (불명예 +1)',event:'이벤트 주사위',sahun:'사헌부 검문',hwanguk:'환국 발동',rival:'무료 탄핵 1회',sayak:'사약 판정',sajo:'자진 은퇴 가능',bong:'명예 퇴직 · 게임 종료'})[t];
+}
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+const rnd = n => Math.floor(Math.random()*n);
+
+// ===================== 게임 =====================
+class Game {
+  constructor(cfg, hooks){
+    this.h = hooks || {headless:true};
+    this.headless = !!this.h.headless;
+    this.round = 0; this.ruling = null; this.endTrigger = false; this.over = false;
+    this.turns = 0; this.hwangukCount = 0; this.finish = {1:[],2:[],3:[]};
+    const parties = shuffle(PARTIES), gamuns = shuffle(['명문가','명문가','향반','향반','무반가','무반가','중인·상인가','중인·상인가']);
+    this.players = cfg.players.map((c,i)=>{
+      const g = GAMUN[gamuns[i]];
+      const p = {id:i,name:c.name,color:c.color,ai:!!c.ai,party:parties[i],gamun:gamuns[i],revealed:false,
+        origin:null,track:null,pos:0,phase:'prep',ab:g.ab,ach:0,wl:g.wl,dis:0,contrib:0,hyeong:false,
+        exile:null,rest:false,retired:null,gate:{33:false,68:false},deunggwa:false,charged:1,gyUsed:false,dbUsed:false,
+        yeonjul:RULES.yeonjul,gyN:0,sayakFail:0,meritFail:0,done:{},stagePts:0,last:null,plan:null,nakbang:0};
+      p.plan = p.gamun==='명문가'?'음서': p.gamun==='향반'?'문과': p.gamun==='무반가'?'무과': (Math.random()<0.7?'공명첩':'문과');
+      return p;
+    });
+    this.order = this.players.slice();
+  }
+  // ---------- 훅 ----------
+  log(msg,cls){ if(this.h.log) this.h.log(msg,cls); }
+  render(){ if(this.h.render) this.h.render(this); }
+  async pause(ms){ if(!this.headless && this.h.sleep) await this.h.sleep(ms); }
+  dice(p,kind,face){ if(this.h.dice) this.h.dice(p,kind,face); }
+  async ask(p,msg,opts,aiFn){
+    const avail = opts.filter(o=>!o.disabled);
+    if(avail.length===0) return null;
+    if(p.ai || this.headless){
+      let v; try{ v = aiFn ? aiFn(avail) : avail[0].value; }catch(e){ v = avail[0].value; }
+      if(!avail.some(o=>o.value===v)) v = avail[0].value;
+      return v;
+    }
+    if(avail.length===1 && opts.length===1 && opts[0].auto) return avail[0].value;
+    return this.h.ask(p,msg,opts);
+  }
+  nm(p){ return `<b style="color:${p.color}">${p.name}</b>`; }
+  roll6(){ return FACES[rnd(6)]; }
+  stuck(p){ return (p.pos===33||p.pos===68) && !p.gate[p.pos] && !p.exile; }
+  active(){ return this.players.filter(p=>!p.retired); }
+  partyName(p){ return `${PARTY_INFO[p.party].icon}${p.party}`; }
+
+  // ---------- 자원 ----------
+  gainW(p,n,why,rest){ if(n<=0) return; if(p.origin==='상인' && (!rest||RULES.merchantRest)) n+=RULES.merchantBonus; p.wl+=n; this.log(`${this.nm(p)} 재산 +${n}${why?' ('+why+')':''}`); }
+  gainA(p,n,why){ p.ab+=n; this.log(`${this.nm(p)} 능력 +${n}${why?' ('+why+')':''}`); }
+  gainAch(p,n,why){ p.ach+=n; this.log(`${this.nm(p)} 업적 +${n}${why?' ('+why+')':''}`,'good'); }
+
+  // ---------- 점수 ----------
+  scores(){
+    const maxAb = Math.max(...this.players.map(p=>p.ab));
+    const tops = this.players.filter(p=>p.ab===maxAb);
+    return this.players.map(p=>{
+      let st = p.phase!=='main'?0 : (p.exile? p.exile.stage : stageOf(p.pos));
+      let rank = [0,5,15,30,50][st]; if(st===4 && p.gate[68]) rank=60;
+      const s = {rank, bong:p.retired==='bong'?15:0, sajo:p.retired==='sajo'?5:0, ach:p.ach*3, contrib:p.contrib*3,
+        res:Math.floor((p.ab+p.wl)/2), dae: maxAb>0 && tops.includes(p) ? (tops.length===1?8:4) : 0,
+        stage:p.stagePts, soron: p.party==='소론' && p.dis===0 && p.phase==='main' ? 10:0, dis:-5*p.dis};
+      s.total = Object.values(s).reduce((a,b)=>a+b,0);
+      return {p, s};
+    });
+  }
+  scoreOf(p){ return this.scores().find(x=>x.p===p).s.total; }
+  ranking(){ return this.scores().sort((a,b)=> b.s.total-a.s.total || b.p.ach-a.p.ach || a.p.dis-b.p.dis); }
+
+  // ---------- 실행 ----------
+  async run(){
+    this.log('<b>0단계: 출사 준비</b>를 시작합니다. 6턴 동안 자원을 모으세요.','sys');
+    this.render();
+    for(let t=1;t<=6;t++){
+      this.prepRound = t;
+      for(const p of this.players){ this.cur=p; this.render(); await this.prepTurn(p); }
+    }
+    for(const p of this.players){ this.cur=p; this.render(); await this.decideChulsa(p); }
+    const key = p => p.ab+p.wl + Math.random()*0.1;
+    const ok = this.players.filter(p=>p.phase==='main').sort((a,b)=>key(b)-key(a));
+    const nb = this.players.filter(p=>p.phase!=='main').sort((a,b)=>key(b)-key(a));
+    this.order = ok.concat(nb);
+    this.log(`턴 순서: ${this.order.map(p=>this.nm(p)).join(' → ')}`,'sys');
+    for(this.round=1; this.round<=40; this.round++){
+      this.log(`<b>── ${this.round}라운드 ──</b>`,'round');
+      for(const p of this.order){
+        if(this.active().length===0) break;
+        if(p.retired) continue;
+        this.cur = p; this.render();
+        await this.turn(p);
+        this.turns++;
+        this.render();
+      }
+      if(this.endTrigger || this.active().length===0) break;
+    }
+    if(this.round>40) this.round=40;
+    this.over = true; this.cur=null;
+    const r = this.ranking();
+    this.log(`<b>게임 종료!</b> 승자: ${this.nm(r[0].p)} (${r[0].s.total}점)`,'sys');
+    this.render();
+    if(this.h.end) this.h.end(this);
+    return r;
+  }
+
+  // ---------- 0단계 ----------
+  aiPrep(p){
+    const need = {문과:p.gamun==='중인·상인가'?5:4, 무과:3}[p.plan];
+    if(p.plan==='문과'||p.plan==='무과'){ if(p.ab<need) return Math.random()<0.15?'luck':'train'; return ['train','biz','luck'][rnd(3)]; }
+    if(p.plan==='공명첩'){ if(p.wl<4) return Math.random()<0.15?'luck':'biz'; return ['train','biz','luck','biz'][rnd(4)]; }
+    if(p.ab<4) return Math.random()<0.2?'luck':'train';
+    return ['train','biz','luck'][rnd(3)];
+  }
+  async prepTurn(p){
+    const v = await this.ask(p,`${p.name} · 0단계 행동을 고르세요 (${this.prepRound||'추가'}턴)`,[
+      {label:'수련 (능력 +1)',value:'train'},{label:'가업 (재산 +1)',value:'biz'},{label:'운에 맡기기 (이벤트 주사위)',value:'luck'}], ()=>this.aiPrep(p));
+    if(v==='train'){ p.ab++; this.log(`${this.nm(p)} 수련: 능력 +1`); }
+    else if(v==='biz'){ p.wl++; this.log(`${this.nm(p)} 가업: 재산 +1`); }
+    else {
+      const f = this.roll6(); this.dice(p,'이벤트',f);
+      this.log(`${this.nm(p)} 운에 맡기기: ${FACE_ICON[f]} ${f}`);
+      if(f==='붓') p.ab+=2; else if(f==='엽전') p.wl+=2; else if(f==='호패') p.ach+=1;
+      else if(f==='임금'){
+        const c = await this.ask(p,'임금! 무엇을 받을까요?',[{label:'능력 +2',value:'ab'},{label:'재산 +2',value:'wl'},{label:'업적 +1',value:'ach'}],
+          ()=> p.plan==='공명첩'?'wl':'ab');
+        if(c==='ab') p.ab+=2; else if(c==='wl') p.wl+=2; else p.ach+=1;
+      } else if(f==='칼'){
+        if(p.ab>0 && p.wl>0){
+          const c = await this.ask(p,'칼! 무엇을 잃을까요?',[{label:'능력 −1',value:'ab'},{label:'재산 −1',value:'wl'}],
+            ()=> (p.plan==='공명첩') ? 'ab' : 'wl');
+          if(c==='ab') p.ab--; else p.wl--;
+        } else if(p.ab>0) p.ab--; else if(p.wl>0) p.wl--;
+      }
+    }
+    await this.pause(250);
+    this.render();
+  }
+  async decideChulsa(p){
+    const opts = [
+      {label:`문과 응시 → 🖌️ 선비 (능력 ${p.gamun==='중인·상인가'?5:4} 필요)`,value:'선비',disabled:p.ab<(p.gamun==='중인·상인가'?5:4)},
+      {label:'무과 응시 → ⚔️ 무장 (능력 3 필요)',value:'무장',disabled:p.ab<3},
+      {label:'음서 → 🎩 도련님 (명문가)',value:'도련님',disabled:p.gamun!=='명문가'},
+      {label:'공명첩 구매 → 🪙 상인 (재산 4 소모)',value:'상인',disabled:p.wl<4}];
+    if(opts.every(o=>o.disabled)){
+      p.nakbang++; this.log(`${this.nm(p)} 낙방! 다음 라운드에 0단계 턴을 한 번 더 진행합니다.`,'bad'); return;
+    }
+    const planMap = {문과:'선비',무과:'무장',음서:'도련님',공명첩:'상인'};
+    const o = await this.ask(p,`${p.name} · 출사 방식을 고르세요`,opts,(av)=>{
+      const want = planMap[p.plan]; if(av.some(a=>a.value===want)) return want;
+      for(const k of ['선비','도련님','무장','상인']) if(av.some(a=>a.value===k)) return k; });
+    let track = o==='선비'?'문': o==='무장'?'무': null;
+    if(!track){
+      track = await this.ask(p,`${o}의 트랙을 고르세요 (게임 끝까지 바꿀 수 없음)`,[{label:'문관 트랙 (청요직)',value:'문'},{label:'무관 트랙 (변방·군영)',value:'무'}],()=>Math.random()<0.5?'문':'무');
+    }
+    p.origin=o; p.track=track; p.phase='main'; p.pos = o==='도련님'?RULES.doryeonStart:1; p.charged=1;
+    if(o==='상인') p.wl-=4;
+    this.log(`${this.nm(p)} 출사: ${ORIGINS[o].icon} <b>${o}</b> (${ORIGINS[o].route}, ${track==='문'?'문관':'무관'} 트랙) → ${cellName(track,p.pos)}`,'good');
+    if(o==='무장' && p.gamun==='무반가') this.gainAch(p,1,'무반가');
+    this.render(); await this.pause(300);
+  }
+
+  // ---------- 본게임 턴 ----------
+  async turn(p){
+    if(p.phase==='prep'){
+      this.log(`${this.nm(p)} 재수 중 (0단계 추가 턴)`);
+      await this.prepTurn(p); await this.decideChulsa(p); return;
+    }
+    if(p.exile){
+      if(RULES.exileActions) await this.exileAction(p);
+      p.exile.turns--;
+      if(p.exile.turns<=0){ const st=p.exile.stage; p.exile=null; p.pos=STAGE_START[st]; this.log(`${this.nm(p)} 해배되어 ${cellName(p.track,p.pos)}(으)로 돌아옵니다.`,'good'); }
+      else this.log(`${this.nm(p)} 유배지에서 쉽니다 (남은 ${p.exile.turns}턴).`);
+      await this.pause(300); return;
+    }
+    if(p.rest){ p.rest=false; this.log(`${this.nm(p)} 이번 턴은 쉽니다.`); await this.pause(300); return; }
+
+    if(!p.revealed){
+      const v = await this.ask(p,`${p.name} · 턴 시작: 붕당(${this.partyName(p)})을 공개할까요?`,[{label:'숨긴 채 진행',value:false},{label:`공개하기 (${PARTY_INFO[p.party].desc})`,value:true}],()=>this.aiReveal(p));
+      if(v) this.reveal(p);
+    }
+    if(this.stuck(p) && p.pos===33 && p.origin==='도련님' && !p.deunggwa && p.ab>=RULES.deunggwaCost){
+      const v = await this.ask(p,`능력 ${RULES.deunggwaCost}을 내고 등과하시겠습니까?`,[{label:`등과 (능력 −${RULES.deunggwaCost})`,value:true},{label:'나중에',value:false}],()=>true);
+      if(v) this.deunggwa(p);
+    }
+    if(RULES.noronFreeImp && p.party==='노론' && p.revealed && p.ab>=1 && this.impeachTargets(p).length){
+      const v = await this.ask(p,'노론 공세: 이번 턴 행동과 별도로 탄핵할까요? (능력 −1, 턴마다 1회)',[{label:'탄핵하지 않음',value:false},{label:'탄핵하기',value:true}],()=>{
+        const tg=this.impeachTargets(p).filter(t=>t.party!==p.party); const me=this.scoreOf(p);
+        return p.ab>=2 && tg.some(t=>this.scoreOf(t)>=me-5 || this.defCost(t)>t.wl) && Math.random()<0.5; });
+      if(v){ const t=await this.pickTarget(p,this.impeachTargets(p),false); if(t) await this.impeach(p,t,false); }
+    }
+    const stuck = this.stuck(p);
+    const tg = this.impeachTargets(p);
+    const opts = [
+      {label:`출근 (윤목 굴리기)`,value:'go',disabled:stuck},
+      {label:'수양: 능력 +1',value:'restA',disabled:p.last==='rest'},
+      {label:`수양: 재산 +${p.origin==='상인'&&RULES.merchantRest?1+RULES.merchantBonus:1}`,value:'restW',disabled:p.last==='rest'},
+      {label:'탄핵 (능력 −1)',value:'imp',disabled:!(p.revealed && p.ab>=1 && tg.length)},
+    ];
+    if(stuck && p.pos===68) opts.push({label:`공적 쌓기 (성공 면 ${RULES.failStreak?Math.min(6,2+p.meritFail):2}개: ${(RULES.failStreak?LUCK_FACES.slice(0,Math.min(6,2+p.meritFail)):['호패','임금']).join('·')}이면 업적 +1)`,value:'merit'});
+    if(opts.every(o=>o.disabled)) opts.push({label:'대기 (할 수 있는 행동 없음)',value:'wait'});
+    const act = await this.ask(p,`${p.name} · 행동을 고르세요`,opts,(av)=>this.aiAction(p,av));
+    if(act==='go'){ p.last='go'; await this.commute(p); }
+    else if(act==='restA'){ p.last='rest'; this.gainA(p,1,'수양'); }
+    else if(act==='restW'){ p.last='rest'; this.gainW(p,1,'수양',true); }
+    else if(act==='imp'){ p.last='imp'; const t = await this.pickTarget(p,tg,false); if(t) await this.impeach(p,t,false); }
+    else if(act==='merit'){
+      p.last='merit'; const f=this.roll6(); this.dice(p,'이벤트',f);
+      const okF = RULES.failStreak ? LUCK_FACES.slice(0,Math.min(6,2+p.meritFail)) : ['호패','임금'];
+      if(okF.includes(f)){ p.meritFail=0; this.gainAch(p,1,'공적 쌓기'); if(p.ach>=gateNeed(p)){ p.gate[68]=true; this.log(`${this.nm(p)} 업적 ${gateNeed(p)}을 채워 정1품 관문을 통과합니다!`,'good'); } }
+      else { p.meritFail++; this.log(`${this.nm(p)} 공적 쌓기 실패 (${FACE_ICON[f]}${f})${RULES.failStreak?` · 다음 성공 면 ${Math.min(6,2+p.meritFail)}개`:''}`); }
+    }
+    else { p.last='wait'; this.log(`${this.nm(p)} 대기합니다.`); }
+    await this.pause(350);
+  }
+  stageDone(p,k){
+    p.done[k]=true; const list=this.finish[k]; const r=list.length; list.push(p.id);
+    const pts=stageReward(k,r,this.players.length); p.stagePts+=pts;
+    this.log(`🏁 ${this.nm(p)} ${STAGE_NAME[k]} 완주 <b>${r+1}위</b>${pts?` · 단계 보상 +${pts}점`:''}`,'good');
+  }
+  async exileAction(p){
+    const tg=this.impeachTargets(p);
+    const opts=[{label:'학문: 능력 +1',value:'study'},
+      {label:`서신 탄핵 (능력 −${RULES.letterCost}, 실패해도 무고죄 없음)`,value:'letter',disabled:!(p.revealed && p.ab>=RULES.letterCost && tg.length)},
+      {label:'그냥 쉬기',value:'rest'}];
+    const v=await this.ask(p,`${p.name} · 유배지에서 무엇을 할까요? (남은 ${p.exile.turns}턴)`,opts,(av)=>{
+      if(av.some(a=>a.value==='letter') && p.ab>=RULES.letterCost+1){
+        const good=tg.some(t=>t.party!==p.party && (this.scoreOf(t)>=this.scoreOf(p)-5 || this.defCost(t)>t.wl));
+        if(good && Math.random()<(p.party==='노론'?0.6:0.35)) return 'letter'; }
+      return 'study'; });
+    if(v==='study') this.gainA(p,1,'유배지 학문');
+    else if(v==='letter'){ const t=await this.pickTarget(p,tg,false); if(t){ p.ab-=RULES.letterCost-1; await this.impeach(p,t,false); } }
+    else this.log(`${this.nm(p)} 유배지에서 쉽니다.`);
+  }
+  reveal(p){ if(p.revealed) return; p.revealed=true; this.log(`${this.nm(p)} 붕당 공개: <b>${this.partyName(p)}</b>`,'party'); this.render(); }
+  deunggwa(p){ p.ab-=RULES.deunggwaCost; p.deunggwa=true; p.gate[33]=true; this.log(`${this.nm(p)} 등과! 음서의 한계가 풀리고 당상관 관문을 통과합니다.`,'good'); }
+
+  // ---------- 이동 ----------
+  preview(p,steps){ let pos=p.pos; for(let i=0;i<steps;i++){ if(pos>=75) break; pos++; if((pos===33||pos===68)&&!p.gate[pos]) break; } return pos; }
+  cellValue(p,pos){
+    const [t,v]=SPEC[pos];
+    const sahunTh = this.sahunTh(p);
+    switch(t){
+      case 'promo': return v*2; case 'achieve': return (p.origin==='도련님'&&!p.deunggwa)?0:3.5;
+      case 'ability': return 1.5; case 'wealth': return 1.2*v+(p.origin==='상인'?1:0);
+      case 'demote': return -1.5*v; case 'fire': return -6; case 'exile': return -8;
+      case 'event': return 0.5; case 'sahun': return p.wl>=sahunTh?-4:0;
+      case 'hwanguk': return (p.revealed && p.party===this.ruling)?-6:1.5;
+      case 'rival': return 1; case 'sayak': return p.wl>=RULES.sayakCost?-3:-10;
+      case 'gate': return 2; case 'sajo': return 4; case 'bong': return 12; default: return 0;
+    }
+  }
+  async commute(p){
+    let r = rnd(5)+1; this.dice(p,'윤목',YUNMOK[r-1]);
+    this.log(`${this.nm(p)} 출근: 윤목 <b>${YUNMOK[r-1]}</b> (${r})`);
+    const adj = [];
+    if(p.origin==='선비' && p.gyN<RULES.gyeongUses && p.ab>=2){ if(r>1) adj.push({label:`경연: ${r-1}칸 (능력 −2)`,value:'g-'}); adj.push({label:`경연: ${r+1}칸 (능력 −2)`,value:'g+'}); }
+    if(p.origin==='상인' && p.wl>=RULES.bribeDice){ if(r>1) adj.push({label:`뇌물: ${r-1}칸 (재산 −${RULES.bribeDice})`,value:'b-'}); adj.push({label:`뇌물: ${r+1}칸 (재산 −${RULES.bribeDice})`,value:'b+'}); }
+    const bonus = (p.revealed && p.party===this.ruling)?1:0;
+    if(adj.length){
+      const v = await this.ask(p,`윤목 ${r}${bonus?' (+집권 1)':''} → ${cellName(p.track,this.preview(p,Math.min(6,r+bonus)))}. 조정할까요?`,[{label:`그대로 ${r}칸`,value:'0'},...adj],(av)=>{
+        let best='0', bv=this.cellValue(p,this.preview(p,Math.min(6,r+bonus)));
+        for(const a of av){ if(a.value==='0') continue; const d=a.value[1]==='+'?1:-1; const val=this.cellValue(p,this.preview(p,Math.min(6,r+d+bonus)));
+          const cost = a.value[0]==='g'?(p.ab>=4?1.5:3):(p.wl>=RULES.bribeDice+2?1.2*RULES.bribeDice:2.5*RULES.bribeDice); if(val-cost>bv+1){bv=val-cost;best=a.value;} }
+        return best; });
+      if(v!=='0'){ const d=v[1]==='+'?1:-1; r+=d;
+        if(v[0]==='g'){ p.ab-=2; p.gyN++; this.log(`${this.nm(p)} 경연으로 윤목 조정 → ${r}`); }
+        else { p.wl-=RULES.bribeDice; this.log(`${this.nm(p)} 뇌물로 윤목 조정 → ${r}`); } }
+    }
+    if(bonus){ r=Math.min(6,r+1); this.log(`${this.nm(p)} 집권 붕당 보너스 +1 → ${r}칸`); }
+    const res = await this.moveForward(p,r,false);
+    if(res==='ok') await this.applyCell(p);
+  }
+  async moveForward(p,n,promo){
+    let stopGate=false;
+    for(let i=0;i<n;i++){
+      if(p.pos>=75) break;
+      p.pos++;
+      if(p.pos===21) await this.sahunbu(p);
+      if((p.pos===33||p.pos===68) && !p.gate[p.pos]){ stopGate=true; break; }
+    }
+    const st=stageOf(p.pos);
+    for(let k=1;k<st&&k<=3;k++) if(!p.done[k]) this.stageDone(p,k);
+    if(st>p.charged){ p.charged=st; p.gyN=0; p.dbUsed=false; this.log(`${this.nm(p)} <b>${STAGE_NAME[st]}</b> 진입!`,'good'); }
+    this.render(); await this.pause(250);
+    if(stopGate){ this.log(`${this.nm(p)} ${cellName(p.track,p.pos)}에 멈춥니다.`); await this.gateArrive(p); return 'gate'; }
+    if(p.pos===61 && this.players.some(q=>q!==p && q.pos===61 && !q.exile && !q.retired && q.phase==='main')){
+      p.pos=62; this.log(`${this.nm(p)} 합류칸에 먼저 온 사람이 있어 62번으로 갑니다 (효과 없음).`); return 'bump'; }
+    if(p.pos===75){ p.retired='bong'; this.endTrigger=true; this.log(`🏯 ${this.nm(p)} <b>봉조하</b>! 명예롭게 퇴직합니다. 이번 라운드가 끝나면 게임이 끝납니다.`,'good'); return 'end'; }
+    if(p.pos===74){
+      const v = await this.ask(p,'사조(辭朝): 지금 자진 은퇴하시겠습니까? (+5점, 점수 확정)',[{label:'계속 관직에 남기',value:false},{label:'사조 은퇴',value:true}],()=>Math.random()<0.25);
+      if(v){ p.retired='sajo'; this.log(`🏯 ${this.nm(p)} 사직 상소를 올리고 물러납니다 (사조).`,'good'); }
+      else this.log(`${this.nm(p)} 사조 칸에서 계속 관직에 남습니다.`);
+      return 'sajo';
+    }
+    if(promo) this.log(`${this.nm(p)} → ${cellName(p.track,p.pos)} (승진 도착, 칸 효과 없음)`);
+    return 'ok';
+  }
+  async gateArrive(p){
+    if(p.pos===33){
+      if(!p.revealed){ this.log(`당상관 관문: 붕당 강제 공개`); this.reveal(p); }
+      if(p.origin==='도련님' && !p.deunggwa){
+        if(p.ab>=RULES.deunggwaCost){ const v = await this.ask(p,'당상관 관문: 능력을 내고 등과하시겠습니까?',[{label:`등과 (능력 −${RULES.deunggwaCost})`,value:true},{label:'나중에',value:false}],()=>true); if(v){ this.deunggwa(p); return; } }
+        this.log(`${this.nm(p)} 등과하지 못해 관문에 머뭅니다 (능력 3 필요).`,'bad'); return;
+      }
+      p.gate[33]=true; this.log(`${this.nm(p)} 당상관 관문 통과!`,'good');
+    } else {
+      if(p.ach<gateNeed(p)){ this.log(`${this.nm(p)} 정1품 관문: 업적 ${gateNeed(p)}이 필요해 머뭅니다 (보유 ${p.ach}).`,'bad'); return; }
+      p.gate[68]=true; this.log(`${this.nm(p)} 우의정 제수! 정1품 관문 통과.`,'good');
+    }
+  }
+  async applyCell(p){
+    const spec = SPEC[p.pos];
+    this.log(`${this.nm(p)} → <b>${cellName(p.track,p.pos)}</b> (${effectText(spec)})`);
+    const forbid = ['gate','hwanguk','sayak','sajo','bong'];
+    let use = p.pos;
+    if(p.origin==='도련님' && p.yeonjul>0 && !forbid.includes(spec[0])){
+      const nb=[p.pos-1,p.pos+1].filter(q=>q>=1&&q<=75&&!forbid.includes(SPEC[q][0]));
+      if(nb.length){
+        const v = await this.ask(p,`집안 연줄 (남은 ${p.yeonjul}회): 이웃 칸 효과를 대신 쓸까요?`,
+          [{label:`그대로: ${effectText(spec)}`,value:p.pos},...nb.map(q=>({label:`${q}번 ${cellName(p.track,q)}: ${effectText(SPEC[q])}`,value:q}))],
+          (av)=>{ let best=p.pos,bv=this.cellValue(p,p.pos); for(const a of av){ const val=this.cellValue(p,a.value); if(val>bv+4){bv=val;best=a.value;} } return best; });
+        if(v!==p.pos){ use=v; p.yeonjul--; this.log(`${this.nm(p)} 집안 연줄로 ${cellName(p.track,v)}의 효과를 받습니다.`); }
+      }
+    }
+    await this.effect(p, SPEC[use]);
+  }
+  async effect(p,[t,v]){
+    switch(t){
+      case 'promo': this.log(`${this.nm(p)} 승진 +${v}`,'good'); await this.moveForward(p,v,true); break;
+      case 'achieve': {
+        const cheong = p.track==='문';
+        if(p.origin==='도련님' && !p.deunggwa){ this.log(`${this.nm(p)} 음서의 한계: 업적을 받지 못합니다.`); break; }
+        let g=1; if(p.origin==='무장' && !cheong) g++; if(p.party==='소론' && p.revealed && cheong && p.pos<=60) g++;
+        this.gainAch(p,g,cheong?'청요직':'변방·군영');
+        if(p.origin==='선비' && cheong) this.gainA(p,1,'급제자의 명망');
+        break; }
+      case 'ability': this.gainA(p,v); break;
+      case 'wealth': this.gainW(p,v); break;
+      case 'demote': await this.punish(p,'demote',v,'cell'); break;
+      case 'fire': await this.punish(p,'fire',0,'cell'); break;
+      case 'exile': await this.punish(p,'exile',0,'cell'); break;
+      case 'event': await this.eventCell(p); break;
+      case 'sahun': await this.sahunbu(p); break;
+      case 'hwanguk': await this.hwanguk(p); break;
+      case 'rival': { const tg=this.impeachTargets(p); if(!tg.length){ this.log('탄핵할 대상이 없습니다.'); break; }
+        const t2 = await this.pickTarget(p,tg,true); if(t2) await this.impeach(p,t2,true); break; }
+      case 'sayak': await this.sayak(p); break;
+    }
+  }
+  async eventCell(p){
+    const st=stageOf(p.pos), f=this.roll6(); this.dice(p,'이벤트',f);
+    this.log(`${this.nm(p)} 이벤트 주사위: ${FACE_ICON[f]} <b>${f}</b>`);
+    if(f==='붓') return this.gainA(p,2,'이벤트');
+    if(f==='엽전') return this.gainW(p,2,'이벤트');
+    if(st<=2){
+      if(f==='칼') return this.punish(p,'demote',2,'event');
+      if(f==='호패'){ this.log('승진 +2','good'); return this.moveForward(p,2,true); }
+      if(f==='임금'){ this.gainAch(p,1,'임금'); this.log('승진 +2','good'); return this.moveForward(p,2,true); }
+      return this.log('아무 일도 없었습니다.');
+    }
+    if(f==='칼') return this.punish(p,st===3?'fire':'demote',st===3?0:3,'event');
+    if(f==='호패'){ this.log('승진 +3','good'); return this.moveForward(p,3,true); }
+    if(f==='임금'){ if(st===3) return this.hwanguk(p); return this.gainAch(p,2,'임금'); }
+    p.rest=true; this.log(`${this.nm(p)} 다음 턴에 쉽니다.`);
+  }
+
+  // ---------- 처벌 ----------
+  async punish(p,kind,n,src){
+    const label = kind==='demote'?`강등 ${n}`:kind==='fire'?'파직':'유배';
+    this.log(`${this.nm(p)} 처벌: <b>${label}</b>`,'bad');
+    if(src==='cell'||src==='event'){
+      if(kind==='fire' && p.origin==='도련님' && !p.dbUsed){
+        const v = await this.ask(p,'가문의 뒷배로 파직을 무효로 할까요? (이번 단계 1회)',[{label:'뒷배 사용',value:true},{label:'그냥 받기',value:false}],()=>true);
+        if(v){ p.dbUsed=true; this.log(`${this.nm(p)} 가문의 뒷배로 파직을 면했습니다.`,'good'); return; }
+      }
+      if(p.origin==='상인' && p.wl>=RULES.bribeFine){
+        const v = await this.ask(p,`뇌물(재산 ${RULES.bribeFine})로 ${label}을 면할까요? (보유 ${p.wl})`,[{label:'뇌물 주기',value:true},{label:'그냥 받기',value:false}],
+          ()=> kind!=='demote' || (n>=3 && p.wl>=RULES.bribeFine+2));
+        if(v){ p.wl-=RULES.bribeFine; this.log(`${this.nm(p)} 뇌물로 ${label}을 면했습니다.`,'good'); return; }
+      }
+      while(p.origin==='무장' && p.ab>=2){
+        const v = await this.ask(p,`돌파: 능력 2로 이벤트 주사위를 굴려 붓·호패·임금이면 ${label} 무효 (보유 ${p.ab})`,[{label:'돌파 시도',value:true},{label:'그냥 받기',value:false}],
+          ()=> kind!=='demote' || (p.ab>=4 && n>=2));
+        if(!v) break;
+        p.ab-=2; const f=this.roll6(); this.dice(p,'돌파',f);
+        if(['붓','호패','임금'].includes(f)){ this.log(`${this.nm(p)} 돌파 성공 (${FACE_ICON[f]}${f})! 처벌 무효.`,'good'); return; }
+        this.log(`${this.nm(p)} 돌파 실패 (${FACE_ICON[f]}${f})`);
+      }
+    }
+    this.applyPunish(p,kind,n);
+  }
+  applyPunish(p,kind,n){
+    if(kind==='demote'){ const s=STAGE_START[stageOf(p.pos)]; p.pos=Math.max(s,p.pos-n); this.log(`${this.nm(p)} → ${cellName(p.track,p.pos)}`); }
+    else if(kind==='fire'){ p.pos=STAGE_START[stageOf(p.pos)]; p.dis++; this.log(`${this.nm(p)} 파직되어 ${cellName(p.track,p.pos)}(으)로 (불명예 +1)`,'bad'); }
+    else this.doExile(p);
+    this.render();
+  }
+  doExile(p){
+    if(p.exile){ p.exile.turns=2; this.log(`${this.nm(p)} 유배 기간이 다시 2턴으로 늘어납니다.`,'bad'); return; }
+    p.exile={turns:2,stage:stageOf(p.pos)}; p.dis++;
+    this.log(`${this.nm(p)} <b>유배</b>! 2턴 쉰 뒤 ${STAGE_NAME[p.exile.stage]} 시작칸으로 돌아옵니다 (불명예 +1)`,'bad');
+  }
+  sahunTh(p){ return 6 - (p.origin==='상인'?2:0) + (p.party==='척신'&&p.revealed?2:0); }
+  async sahunbu(p){
+    const th=this.sahunTh(p);
+    if(p.wl>=th){
+      const lost = p.wl-Math.floor(p.wl/2); p.wl=Math.floor(p.wl/2); p.hyeong=true; const d=p.origin==='상인'?2:1; p.dis+=d;
+      this.log(`🔍 사헌부 검문: ${this.nm(p)} <b>탐관오리</b>! 재산 ${lost} 몰수, 형틀 낙인, 불명예 +${d}`,'bad');
+    } else this.log(`🔍 사헌부 검문: ${this.nm(p)} 통과 (재산 ${p.wl} < 기준 ${th})`);
+    this.render();
+  }
+  async sayak(p){
+    this.log(`☠️ ${this.nm(p)} 사약이 내려졌습니다!`,'bad');
+    if(p.wl>=RULES.sayakCost){
+      const v = await this.ask(p,`재산 ${RULES.sayakCost}를 바쳐 사약을 면할까요? (보유 ${p.wl})`,[{label:`재산 ${RULES.sayakCost}로 면하기`,value:true},{label:'주사위에 맡기기 (임금만 생존)',value:false}],()=>true);
+      if(v){ p.wl-=RULES.sayakCost; this.log(`${this.nm(p)} 재산 ${RULES.sayakCost}를 바쳐 사약을 면했습니다.`,'good'); return; }
+    }
+    let f=this.roll6(); this.dice(p,'사약',f);
+    const saved = ()=> RULES.failStreak ? LUCK_FACES.slice(0,Math.min(6,1+p.sayakFail)).includes(f) : f==='임금';
+    if(RULES.failStreak && p.sayakFail) this.log(`지난 사약 실패 ${p.sayakFail}번으로 ${LUCK_FACES.slice(0,Math.min(6,1+p.sayakFail)).join('·')}이면 면합니다.`);
+    while(!saved() && p.origin==='무장' && p.ab>=2){ p.sayakFail++;
+      this.log(`사약 판정: ${FACE_ICON[f]}${f}`);
+      const v = await this.ask(p,`돌파: 능력 2로 다시 굴릴까요? (보유 ${p.ab})`,[{label:'다시 굴리기',value:true},{label:'포기',value:false}],()=>true);
+      if(!v) break; p.ab-=2; f=this.roll6(); this.dice(p,'사약',f);
+    }
+    if(saved()){ p.sayakFail=0; this.log(`👑 임금의 은혜로 ${this.nm(p)} 사약을 면했습니다!`,'good'); return; }
+    p.sayakFail++;
+    const lost = p.ach-Math.floor(p.ach/2);
+    p.dis+=3; p.ach=Math.floor(p.ach/2); p.pos=13; p.gate={33:false,68:false}; p.charged=2;
+    this.log(`${this.nm(p)} <b>추탈관작</b> (${FACE_ICON[f]}${f}): 2단계 시작칸으로 추락, 업적 −${lost}, 불명예 +3`,'bad');
+    this.render();
+  }
+
+  // ---------- 붕당 정치 ----------
+  impeachTargets(p){ return this.players.filter(q=>q!==p && q.revealed && q.phase==='main' && !q.exile && !q.retired); }
+  defCost(t){ return (t.party==='척신'?1:RULES.impDef) + (t.origin==='선비'?1:0); }
+  aiTargetScore(p,t){ if(t.party===p.party) return -1000; return this.scoreOf(t) + (this.defCost(t)>t.wl?12:0) + t.pos*0.3; }
+  async pickTarget(p,tg,free){
+    const opts = tg.map(t=>({label:`${t.name} (${this.partyName(t)}, ${cellName(t.track,t.pos)}, 방어비 ${this.defCost(t)}/보유 ${t.wl})`,value:t.id}));
+    if(free) opts.push({label:'탄핵하지 않기',value:-1});
+    const id = await this.ask(p,free?'정적 탄핵: 무료로 탄핵할 대상을 고르세요':'탄핵할 대상을 고르세요',opts,(av)=>{
+      let best=-1,bv=-999; for(const a of av){ if(a.value<0) continue; const s=this.aiTargetScore(p,this.players[a.value]); if(s>bv){bv=s;best=a.value;} }
+      return bv>-100?best:(av.find(a=>a.value===-1)||av[0]).value; });
+    return id>=0 ? this.players[id] : null;
+  }
+  async impeach(a,t,free){
+    if(!free) a.ab-=1;
+    this.log(`⚔️ ${this.nm(a)}(${this.partyName(a)}) → ${this.nm(t)} 탄핵!`,'party');
+    const f=this.roll6(); this.dice(a,'탄핵',f);
+    const ok = f==='칼'||f==='임금'||(f==='호패'&&a.party==='노론');
+    if(!ok){
+      if(RULES.noronNoFalse && a.party==='노론'){ this.log(`탄핵 실패 (${FACE_ICON[f]}${f}): 노론은 무고죄를 받지 않습니다.`); return; }
+      if(a.exile){ this.log(`탄핵 실패 (${FACE_ICON[f]}${f}): 유배지의 서신이라 무고죄는 없습니다.`); return; }
+      this.log(`탄핵 실패 (${FACE_ICON[f]}${f}): ${this.nm(a)} 무고죄로 강등 1`,'bad'); this.applyPunish(a,'demote',1); return; }
+    this.log(`탄핵 성공 판정 (${FACE_ICON[f]}${f})`);
+    const cost=this.defCost(t);
+    if(t.wl>=cost){
+      const v = await this.ask(t,`${t.name}: ${a.name}의 탄핵! 재산 ${cost}로 방어할까요? (보유 ${t.wl})`,[{label:`방어 (재산 −${cost})`,value:true},{label:'받아들이기 (강등3·업적−1·불명예+1)',value:false}],()=>true);
+      if(v){ t.wl-=cost; this.log(`${this.nm(t)} 재산 ${cost}로 탄핵을 막았습니다.`); this.render(); return; }
+    }
+    const s=STAGE_START[stageOf(t.pos)]; t.pos=Math.max(s,t.pos-3); if(t.ach>0) t.ach--; t.dis++; a.contrib+=(a.party==='노론'?RULES.noronContrib:1);
+    this.log(`${this.nm(t)} 탄핵당함: 강등 3, 업적 −1, 불명예 +1 / ${this.nm(a)} 붕당 기여 +1`,'bad');
+    this.render();
+  }
+  async hwanguk(p){
+    const nameMap={40:'경신환국',48:'기사환국',53:'갑술환국'};
+    this.hwangukCount++;
+    this.log(`🌀 <b>${nameMap[p.pos]||'환국'}</b> 발동! (${this.nm(p)})`,'party');
+    if(!p.revealed){
+      const v = await this.ask(p,'환국 발동자: 지금 붕당을 공개하고 자기 붕당을 지정할 수 있게 할까요?',[{label:'공개하지 않음',value:false},{label:'공개',value:true}],()=>p.party!==this.ruling);
+      if(v) this.reveal(p);
+    }
+    const cands=[...new Set(this.players.filter(q=>q.revealed&&!q.retired&&q.phase==='main').map(q=>q.party))].filter(x=>x!==this.ruling);
+    if(!cands.length){ this.log('지정할 수 있는 붕당이 없어 환국이 무산되었습니다.'); return; }
+    const np = await this.ask(p,'새 집권 붕당을 지정하세요',cands.map(c=>({label:`${PARTY_INFO[c].icon} ${c}`,value:c})),(av)=>{
+      if(av.some(a=>a.value===p.party)) return p.party;
+      let best=av[0].value,bv=1e9; for(const a of av){ const s=this.players.filter(q=>q.revealed&&q.party===a.value).reduce((x,q)=>x+this.scoreOf(q),0); if(s<bv){bv=s;best=a.value;} } return best; });
+    const old=this.ruling;
+    const victims = old? this.players.filter(q=>q.revealed && q.party===old && !q.retired && q.phase==='main') : [];
+    for(const v of victims){ this.log(`${this.nm(v)} 실각!`); this.doExile(v); }
+    const nam = this.players.find(q=>q.party==='남인'&&q.revealed&&!q.retired&&!victims.includes(q));
+    let took=0;
+    if(nam) for(const v of victims){
+      if(took>=RULES.naminMax) break;
+      const o=[{label:`${v.name}의 능력 1`,value:'ab',disabled:v.ab<1},{label:`${v.name}의 재산 1`,value:'wl',disabled:v.wl<1}];
+      if(o.every(x=>x.disabled)) continue;
+      const c = await this.ask(nam,'남인: 무엇을 흡수할까요?',o,(av)=>av.some(a=>a.value==='wl')?'wl':'ab');
+      if(c==='ab'){ v.ab--; this.gainA(nam,1,'남인 흡수'); } else { v.wl--; this.gainW(nam,1,'남인 흡수'); }
+      took++;
+    }
+    this.ruling=np;
+    const mem=this.players.filter(q=>q.revealed&&q.party===np&&!q.retired);
+    mem.forEach(q=>q.contrib++);
+    this.log(`정국: <b>${PARTY_INFO[np].icon} ${np}</b> 집권 (${mem.map(q=>this.nm(q)).join(', ')} 붕당 기여 +1)`,'party');
+    this.render(); await this.pause(500);
+  }
+
+  // ---------- AI ----------
+  aiReveal(p){
+    const st=stageOf(p.pos);
+    if(p.party==='척신' && st===2 && p.pos<21 && 21-p.pos<=6){ const th=6-(p.origin==='상인'?2:0); if(p.wl>=th && p.wl<th+2) return true; }
+    if(p.party==='소론' && st===2 && p.track==='문' && Math.random()<0.15) return true;
+    if(p.party===this.ruling && Math.random()<0.4) return true;
+    if(p.party==='노론' && st>=2 && p.ab>=3 && Math.random()<0.1) return true;
+    return false;
+  }
+  aiAction(p,av){
+    const has=v=>av.some(a=>a.value===v);
+    if(has('merit')) return 'merit';
+    if(this.stuck(p)){ if(has('restA')) return 'restA'; if(has('imp')) return 'imp'; return av[0].value; }
+    if(has('imp') && p.ab>=2){
+      const tg=this.impeachTargets(p).filter(t=>t.party!==p.party);
+      const me=this.scoreOf(p);
+      const good=tg.some(t=>this.scoreOf(t)>=me-5 || this.defCost(t)>t.wl);
+      if(good && Math.random()<(p.party==='노론'?(RULES.noronFreeImp?0.05:RULES.aiNoronImp):0.15)) return 'imp';
+    }
+    const st=stageOf(p.pos);
+    if(has('restA')){
+      if(p.origin==='도련님' && !p.deunggwa && p.ab<RULES.deunggwaCost && p.pos>=24 && st<=3) return 'restA';
+      if(p.origin==='무장' && p.ab<2 && st>=3 && Math.random()<0.3) return 'restA';
+    }
+    if(has('restW')){
+      if(st===4 && p.pos<71 && p.wl<RULES.sayakCost && Math.random()<0.45) return 'restW';
+      if(st===3 && p.wl<2 && Math.random()<0.2) return 'restW';
+    }
+    if(has('go')){ if(has('restA') && Math.random()<0.05) return Math.random()<0.5?'restA':'restW'; return 'go'; }
+    return av[0].value;
+  }
+}
+
+
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS=['#2f6fd6','#d0453b','#2e9a5a','#d9a021'];
+const RING=['#999',  '#3f8a52','#2f5f9e','#b23a32','#b23a32'];
+const STAGE_INFO=[null,['1단계 참하관','종9품~정7품 · 12칸','var(--g1)'],['2단계 참상관·당하관','종6품~정3품 당하 · 20칸 · 사헌부 검문','var(--g2)'],['3단계 당상관','정3품 당상~종2품 · 28칸 · 붕당 공개·탄핵·환국','var(--g3)'],['4단계 재상 (합류)','정2품~봉조하 · 15칸 · 사약','var(--g3)']];
+let G=null, speed=1, peek={}, logN=0, view=1, follow=true, pin=null;
+
+// ----- 설정 화면 -----
+$('#mini').innerHTML=['🏁','🧠','🎲','🏅','⬆️','⚠️','🪙','🔍','🌀','⚔️','☠️','🏯'].map((e,i)=>`<span style="background:${['#e3efdd','#f6e8bf','#e1e4f1','#f4d9d2'][i%4]}">${e}</span>`).join('');
+const defNames=['나','AI 김대감','AI 이영감','AI 박참판'];
+$('#slots').innerHTML=COLORS.map((c,i)=>`<div class="slot"><i style="background:${c}"></i><input id="nm${i}" value="${defNames[i]}" maxlength="10" aria-label="이름 ${i+1}"><select id="ty${i}" aria-label="종류 ${i+1}"><option value="h"${i===0?' selected':''}>사람</option><option value="a"${i>0?' selected':''}>AI</option><option value="x">빈자리</option></select></div>`).join('');
+$('#speed').onchange=e=>{speed=+e.target.value;$('#speed2').value=e.target.value};
+$('#speed2').onchange=e=>{speed=+e.target.value};
+
+$('#startBtn').onclick=()=>{
+  const players=[];
+  COLORS.forEach((c,i)=>{const t=$('#ty'+i).value; if(t==='x')return; players.push({name:esc($('#nm'+i).value.trim()||('플레이어'+(i+1))),ai:t==='a',color:c});});
+  if(players.length<2){ $('#startBtn').textContent='2명 이상 필요'; setTimeout(()=>$('#startBtn').textContent='게임 시작',1500); return; }
+  speed=+$('#speed').value; $('#speed2').value=String(speed);
+  start(players);
+};
+$('#newBtn').onclick=()=>{ if(G) G.dead=true; closeModal(); $('#game').style.display='none'; $('#setup').style.display='block'; };
+
+// ----- 보드 -----
+function cellHTML(track,pos){
+  const sp=SPEC[pos],[ic]=TYPE_INFO[sp[0]];
+  const nm=cellName(track,pos);
+  return `<div class="cell k-${sp[0]}" id="c-${track}-${pos}" title="${pos}. ${esc(nm)} — ${effectText(sp)}"><div class="n"><span>${pos}</span><span>${ic}</span></div><div class="t">${esc(nm)}</div><div class="e">${effectText(sp)}</div><div class="toks"></div></div>`;
+}
+function buildBoard(){
+  const ranges=[null,[1,12],[13,32],[33,60],[61,75]];
+  let h='';
+  for(let s=1;s<=4;s++){
+    const [a,b]=ranges[s],[t1,t2,col]=STAGE_INFO[s];
+    const per = s===3?14:10;
+    h+=`<div class="stage" id="stage${s}" style="--sc:${col}" role="tabpanel"><h3>${t1}<small>${t2}</small></h3>`;
+    for(let k=a;k<=b;k+=per){
+      const end=Math.min(b,k+per-1);
+      const lanes = s<4?[['문','문관'],['무','무관']]:[['x','합류']];
+      for(const [tr,lb] of lanes){
+        h+=`<div class="lane${per===14?' wide':''}"><b>${lb}</b>`;
+        for(let p=k;p<=end;p++) h+=cellHTML(tr==='x'?'문':tr,p).replace(`id="c-문-${p}"`,`id="c-${tr}-${p}"`);
+        h+='</div>';
+      }
+    }
+    h+=`<p class="finish" id="fin${s}"></p></div>`;
+  }
+  h+=`<div class="side-box"><div><h3>⛓️ 유배지</h3><div class="toks" id="exileBox"></div></div><div><h3>📚 출사 전 · 재수</h3><div class="toks" id="prepBox"></div></div><div><h3>🏯 은퇴</h3><div class="toks" id="retBox"></div></div></div>`;
+  $('#board').innerHTML=h;
+  $('#tabs').innerHTML=[1,2,3,4].map(s=>`<button class="tab" role="tab" id="tab${s}" data-s="${s}" style="--sc:${STAGE_INFO[s][2]}"><b>${STAGE_INFO[s][0]}</b><small id="tabc${s}"></small></button>`).join('')+
+    `<label class="follow"><input type="checkbox" id="followCk" checked> 차례인 사람 따라가기</label>`;
+  $('#tabs').querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ view=+t.dataset.s; follow=false; $('#followCk').checked=false; render(); });
+  $('#followCk').onchange=e=>{ follow=e.target.checked; render(); };
+}
+function stageOfPlayer(p){ return p.phase!=='main'?1: p.exile? p.exile.stage : stageOf(p.pos); }
+function ico(src,alt,cls){ return src?`<img class="ico ${cls||''}" src="${src}" alt="${alt}">`:''; }
+function partyIco(pt,cls){ return ASSETS.party&&ASSETS.party[pt]?ico(ASSETS.party[pt],pt,cls):PARTY_INFO[pt].icon; }
+function resIco(k,fallback){ return ASSETS.res&&ASSETS.res[k]?ico(ASSETS.res[k],{ab:'능력',ach:'업적',wl:'재산'}[k]):fallback; }
+function faceOf(p){ return p.origin && typeof ASSETS!=='undefined' ? ASSETS.face[p.origin] : null; }
+function tokHTML(p,extra){
+  const ring=RING[p.phase==='main'?(p.exile?p.exile.stage:stageOf(p.pos)):0];
+  const f=faceOf(p);
+  if(f) return `<span class="tok face${G.cur===p?' cur':''}" style="background-image:url(${f});border-color:${p.color};box-shadow:0 0 0 2px ${ring},0 2px 4px #0007" title="${p.name}"></span>${extra||''}`;
+  const ic=p.origin?ORIGINS[p.origin].icon:'📚';
+  return `<span class="tok${G.cur===p?' cur':''}" style="background:${p.color};border-color:${ring}" title="${p.name}">${ic}</span>${extra||''}`;
+}
+function avHTML(p){ const f=faceOf(p); return `<span class="av" style="--pc:${p.color};${f?`background-image:url(${f})`:''}">${f?'':(p.origin?ORIGINS[p.origin].icon:'📚')}</span>`; }
+function abilityRows(p){
+  if(p.phase!=='main') return [['家','가문: '+p.gamun, GAMUN[p.gamun].desc],['修','0단계 행동','수련 능력+1 · 가업 재산+1 · 운에 맡기기'],['科','출사 조건','문과 능력'+(p.gamun==='중인·상인가'?5:4)+' · 무과 능력3 · 공명첩 재산4'+(p.gamun==='명문가'?' · 음서':'')]];
+  const o=p.origin;
+  if(o==='선비') return [['常','급제자의 명망','청요직 칸에서 능력 +1'],['用',`경연 (이번 단계 ${Math.max(0,RULES.gyeongUses-p.gyN)}회 남음)`,'능력 2로 윤목 ±1'],['弱','정적의 표적','탄핵 방어 비용 +1']];
+  if(o==='무장') return [['常','변방의 공','변방·군영 칸에서 업적 +1'],['用','돌파','능력 2로 처벌 무효 시도 (붓·호패·임금)'],['弱','문반의 벽',`정1품 관문 업적 ${RULES.gate68Mujang} 필요`]];
+  if(o==='도련님') return [['常',`가문의 뒷배${p.dbUsed?' (사용함)':''}`,'단계마다 파직 1회 무효'],['用',`집안 연줄 (${p.yeonjul}회 남음)`,'이웃 칸의 효과를 대신 받음'],['弱',`음서의 한계${p.deunggwa?' (등과 완료)':''}`,`등과(능력 ${RULES.deunggwaCost}) 전 업적 칸 무효`,p.deunggwa]];
+  return [['常','돈이 돈을 번다','칸·이벤트로 재산 얻을 때 +1'],['用','뇌물',`재산 ${RULES.bribeDice}: 윤목 ±1 · 재산 ${RULES.bribeFine}: 벌칙 면제`],['弱','졸부의 낙인','사헌부 기준 −2 · 불명예 2배']];
+}
+function cardHTML(p){
+  const st=p.phase==='main'?(p.exile?p.exile.stage:stageOf(p.pos)):0;
+  const key= st===0? 'prep' : ASSETS.card[p.track][st<=2?1:2];
+  const L=ASSETS.layout[key]||ASSETS.layout.prep;
+  const bg= key==='prep' ? (ASSETS.card.prep?`background-image:url(${ASSETS.card.prep})`:'') : `background-image:url(${ASSETS.card.file(key)})`;
+  const box=b=>`left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%`;
+  const at=c=>`left:${c[0]}%;top:${c[1]}%`;
+  const showParty = p.revealed || (!p.ai && G.players.filter(q=>!q.ai).length===1);
+  const img = p.origin ? `<img src="${ASSETS.char[p.origin]}" alt="${p.origin}">` : `<div class="big">${p.gamun}<br><small style="font-size:5cqw">출사 준비</small></div>`;
+  const rank = st? `${STAGE_NAME[st]}`:'0단계';
+  const rows=abilityRows(p);
+  const meds=[[p.ab,'능력','ab'],[p.ach,'업적','ach'],[p.wl,'재산','wl']];
+  return `<div class="pcard${key==='prep'&&!ASSETS.card.prep?' prep':''}" style="${bg}">
+    <div class="win" style="${box(L.win)}">${img}${p.hyeong&&ASSETS.hyeong?`<img class="hy" src="${ASSETS.hyeong}" alt="형틀" title="탐관오리 낙인">`:''}${L.plaque?'':`<div class="tag"><b>${p.name}</b> · ${p.origin||'출신 미정'} · ${rank}</div>`}</div>${L.plaque?`<div class="plaque" style="${box(L.plaque)}">${p.name}</div>`:''}
+    <div class="top" style="${at(L.top)};width:${L.r*2}%;aspect-ratio:1" title="${p.revealed?p.party+' 공개':'붕당 비공개'}">${p.revealed?partyIco(p.party):(showParty?`<span style="opacity:.45;display:contents">${partyIco(p.party)}</span>`:'<b style="font:800 5cqw Nanum Myeongjo,serif;color:#7a5a2c">?</b>')}</div>
+    ${rows.map((r,i)=>`<div class="dot" style="${at(L.icons[i])};width:${L.ir*2}%;aspect-ratio:1">${r[0]}</div><div class="row" style="${box(L.rows[i])}" title="${r[1]}: ${r[2]}"><span${r[3]?' class="off"':''}><b>${r[1]}</b></span><span>${r[2]}</span></div>`).join('')}
+    ${meds.map((m,i)=>`<div class="med" style="${at(L.meds[i])};width:${L.r*2}%;aspect-ratio:1"><div title="${m[1]}">${ASSETS.res&&ASSETS.res[m[2]]?ico(ASSETS.res[m[2]],m[1]):`<small>${m[1]}</small>`}<b>${m[0]}</b></div></div>`).join('')}
+  </div>`;
+}
+
+// ----- 렌더 -----
+function render(){
+  if(!G) return;
+  document.querySelectorAll('#board .toks').forEach(t=>t.innerHTML='');
+  document.querySelectorAll('#board .cell.has').forEach(c=>c.classList.remove('has'));
+  for(const p of G.players){
+    if(p.retired){ $('#retBox').insertAdjacentHTML('beforeend',tokHTML(p,`<span class="note">${p.name} ${p.retired==='bong'?'봉조하':'사조'}</span>`)); continue; }
+    if(p.phase!=='main'){ $('#prepBox').insertAdjacentHTML('beforeend',tokHTML(p)); continue; }
+    if(p.exile){ $('#exileBox').insertAdjacentHTML('beforeend',tokHTML(p,`<span class="note">${p.name} ${p.exile.turns}턴</span>`)); continue; }
+    const el=document.querySelector(`#c-${p.pos>60?'x':p.track}-${p.pos} .toks`);
+    if(el){ if(G.cur===p) el.insertAdjacentHTML('beforeend',tokHTML(p)); else el.insertAdjacentHTML('afterbegin',tokHTML(p)); el.parentElement.classList.add('has'); }
+  }
+  if(follow && G.cur && G.cur.phase==='main' && !G.cur.exile && !G.cur.retired) view=stageOf(G.cur.pos);
+  for(let s=1;s<=4;s++){
+    $('#stage'+s).hidden = s!==view;
+    $('#tab'+s).setAttribute('aria-selected', s===view);
+    const here=G.players.filter(p=>p.phase==='main'&&!p.exile&&!p.retired&&stageOf(p.pos)===s);
+    const fin = s<=3 ? G.finish[s].map(id=>G.players[id]) : G.players.filter(p=>p.retired==='bong');
+    $('#tabc'+s).textContent = `${here.length?here.map(p=>p.name).join(', '):'아무도 없음'}`+(fin.length?` · 완주 ${fin.length}명`:'');
+    const n=G.players.length;
+    $('#fin'+s).innerHTML = s<=3
+      ? `단계 완주 보상 (${n}인): ${Array.from({length:n},(_,r)=>`${r+1}위 ${stageReward(s,r,n)}점`).join(' · ')}`+(fin.length?`<br>완주 순서: ${fin.map((p,i)=>`${i+1}. <b style="color:${p.color}">${p.name}</b>`).join(' ')}`:'')
+      : `봉조하 도착 +15점, 사조 은퇴 +5점`;
+  }
+  $('#roundChip').textContent = G.over?'게임 종료': G.round>0?`본게임 ${G.round}/40 라운드`:`0단계 ${G.prepRound||1}/6턴`;
+  $('#rulingChip').innerHTML = G.ruling?`정국: ${partyIco(G.ruling)} ${G.ruling} 집권`:'정국: 집권 붕당 없음';
+  const humans=G.players.filter(p=>!p.ai).length;
+  const sc=Object.fromEntries(G.scores().map(x=>[x.p.id,x.s.total]));
+  $('#players').innerHTML=G.players.map(p=>{
+    const st=p.phase==='main'?(p.exile?p.exile.stage:stageOf(p.pos)):0;
+    const showParty = p.revealed || (!p.ai && (humans===1 || peek[p.id]));
+    const party = p.revealed?`${partyIco(p.party)} <b>${p.party}</b> 공개`:
+      showParty?`🔒 비공개 (<span style="opacity:.6">${partyIco(p.party)}</span> ${p.party})`:'🔒 비공개';
+    const badges=[];
+    if(p.exile) badges.push(`⛓️ 유배 ${p.exile.turns}턴`);
+    if(p.rest) badges.push('☁️ 다음 턴 휴식');
+    if(p.hyeong) badges.push(`${ASSETS.hyeong?ico(ASSETS.hyeong,'형틀'):'🪵'} 형틀 낙인`);
+    if(G.stuck(p)) badges.push('🚪 관문 대기');
+    if(p.retired) badges.push(p.retired==='bong'?'🏯 봉조하':'🏯 사조');
+    if(p.origin==='도련님') badges.push(`연줄 ${p.yeonjul}회${p.deunggwa?' · 등과':''}`);
+    if(p.revealed && p.party===G.ruling) badges.push('👑 집권');
+    const where = p.phase!=='main'?'출사 전': `${p.pos}. ${cellName(p.track,p.pos)}`;
+    return `<div class="pc${G.cur===p?' on':''}" data-pin="${p.id}" style="--pc:${p.color}">
+      <div class="top"><span class="who">${avHTML(p)}<b style="color:${p.color}">${p.name}${p.ai?' · AI':''}</b></span><span>예상 ${sc[p.id]}점</span></div>
+      <div>${p.origin?`${ORIGINS[p.origin].icon} ${p.origin}`:'출신 미정'} · ${p.gamun}${p.track?` · ${p.track==='문'?'문관':'무관'}`:''}</div>
+      <div><span class="ring" style="background:${RING[st]}"></span>${STAGE_NAME[st]} · ${esc(where)}</div>
+      <div class="res"><span>${resIco('ab','🧠')} ${p.ab}</span><span>${resIco('ach','🏅')} ${p.ach}</span><span>${resIco('wl','🪙')} ${p.wl}</span><span>불명예 ${p.dis}</span><span>기여 ${p.contrib}</span>${p.stagePts?`<span>완주 +${p.stagePts}점</span>`:''}</div>
+      <div>${party} ${!p.ai&&humans>1&&!p.revealed?`<button class="peek" data-peek="${p.id}">${peek[p.id]?'가리기':'보기'}</button>`:''}</div>
+      <div>${badges.map(b=>`<span class="badge">${b}</span>`).join('')}</div></div>`;
+  }).join('');
+  document.querySelectorAll('[data-peek]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();peek[b.dataset.peek]=!peek[b.dataset.peek];render();});
+  document.querySelectorAll('[data-pin]').forEach(el=>el.onclick=()=>{ const id=+el.dataset.pin; pin = pin===id?null:id; render(); });
+  { const fp = pin!=null ? G.players[pin] : (G.cur || G.players[0]);
+    $('#cardBox').innerHTML = `<div class="hd"><h3>${fp.name}의 인물 카드</h3><span class="note">${pin!=null?'고정됨 · 이름을 다시 누르면 해제':'이름을 누르면 고정'}</span></div>${cardHTML(fp)}`; }
+  if(G.cur && !G.over){ $('#actTitle').innerHTML=`<span class="tok" style="background:${G.cur.color};border-color:${G.cur.color}">${G.cur.origin?ORIGINS[G.cur.origin].icon:'📚'}</span> ${G.cur.name}의 차례`; }
+}
+function log(msg,cls){
+  const el=$('#log'); const p=document.createElement('p'); if(cls)p.className=cls; p.innerHTML=msg; el.prepend(p);
+  if(++logN>260) el.lastChild.remove();
+}
+function dice(p,kind,face){
+  const ic=FACE_ICON[face]||face;
+  $('#dice').innerHTML=`<span class="face pop">${ic}</span><span><b>${kind}</b><br><span class="note">${p.name}: ${face}</span></span>`;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms*speed));
+function ask(p,msg,opts){
+  return new Promise(res=>{
+    $('#q').innerHTML=msg;
+    $('#opts').innerHTML=opts.map((o,i)=>`<button data-i="${i}"${o.disabled?' disabled':''}>${o.label}</button>`).join('');
+    $('#opts').querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('#q').textContent=''; $('#opts').innerHTML=''; res(opts[+b.dataset.i].value); });
+    $('#opts').querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+  });
+}
+
+// ----- 종료 -----
+const LBL={rank:'품계',bong:'봉조하',sajo:'사조',stage:'단계 완주',ach:'업적',contrib:'기여',res:'잔여',dae:'대제학',soron:'청렴',dis:'불명예',total:'합계'};
+function showEnd(g){
+  if(g.dead) return;
+  const r=g.ranking();
+  $('#mbox').innerHTML=`<h2>${r[0].p.name} 승리</h2><p class="note">${g.endTrigger?'봉조하 도착으로':'40라운드 상한으로'} 게임이 끝났습니다 (${g.round}라운드).</p>
+   <div class="scroll"><table><tr><th>순위</th>${Object.values(LBL).map(l=>`<th>${l}</th>`).join('')}</tr>
+   ${r.map((x,i)=>`<tr><td>${i+1}. ${avHTML(x.p)} <b style="color:${x.p.color}">${x.p.name}</b> ${partyIco(x.p.party)}</td>${Object.keys(LBL).map(k=>`<td>${k==='total'?'<b>'+x.s[k]+'</b>':x.s[k]}</td>`).join('')}</tr>`).join('')}</table></div>
+   <div class="row"><button class="primary" id="againBtn">같은 참가자로 다시</button><button id="closeBtn">보드 보기</button></div>`;
+  $('#modal').style.display='grid';
+  $('#againBtn').onclick=()=>{closeModal(); start(g.cfgPlayers);};
+  $('#closeBtn').onclick=closeModal;
+  $('#act h3').textContent='게임 종료'; $('#q').textContent='결과창은 "새 게임"으로 닫고 다시 시작할 수 있습니다.'; $('#opts').innerHTML='';
+}
+function closeModal(){ $('#modal').style.display='none'; }
+
+// ----- 시작 -----
+function start(players){
+  if(G) G.dead=true;
+  peek={}; logN=0; view=1; follow=true; pin=null; $('#log').innerHTML=''; $('#dice').innerHTML=''; $('#q').textContent=''; $('#opts').innerHTML='';
+  $('#setup').style.display='none'; $('#game').style.display='block';
+  buildBoard();
+  const g=new Game({players},{
+    log:(m,c)=>{ if(!g.dead) log(m,c); }, render:()=>{ if(!g.dead) render(); },
+    sleep:ms=>g.dead?new Promise(()=>{}):sleep(ms), dice:(p,k,f)=>{ if(!g.dead) dice(p,k,f); },
+    ask:(p,m,o)=>g.dead?new Promise(()=>{}):ask(p,m,o), end:showEnd });
+  g.cfgPlayers=players; G=g;
+  render();
+  g.run().catch(e=>{ console.error(e); log('오류: '+esc(e.message),'bad'); });
+}
+
+// ----- 시뮬레이션 -----
+$('#simBtn').onclick=async()=>{
+  const N=+$('#simN').value; $('#simBtn').disabled=true;
+  const st={r:0,bong:0,hw:0,app:{},win:{},sc:{},papp:{},pwin:{},top:0};
+  for(let i=0;i<N;i++){
+    const g=new Game({players:[0,1,2,3].map(k=>({name:'AI'+k,ai:true}))});
+    const r=await g.run();
+    st.r+=g.round; if(g.endTrigger) st.bong++; st.hw+=g.hwangukCount; st.top+=r[0].s.total;
+    for(const x of r){ const o=x.p.origin||'낙방'; st.app[o]=(st.app[o]||0)+1; st.sc[o]=(st.sc[o]||0)+x.s.total; st.papp[x.p.party]=(st.papp[x.p.party]||0)+1; }
+    const w=r[0].p; st.win[w.origin||'낙방']=(st.win[w.origin||'낙방']||0)+1; st.pwin[w.party]=(st.pwin[w.party]||0)+1;
+    if(i%20===19){ $('#simProg').textContent=`${i+1}/${N}판`; await new Promise(r=>setTimeout(r,0)); }
+  }
+  const pct=(a,b)=>b?(a/b*100).toFixed(1)+'%':'−';
+  $('#simProg').textContent=`${N}판 완료`;
+  $('#simOut').innerHTML=`<p>평균 <b>${(st.r/N).toFixed(1)}라운드</b> · 봉조하로 끝난 판 ${pct(st.bong,N)} · 판당 환국 ${(st.hw/N).toFixed(1)}회 · 우승 점수 평균 ${(st.top/N).toFixed(1)}점 (4인 기준 기대 승률 25%)</p>
+  <table class="stack"><thead><tr><th>출신</th><th>등장</th><th>승률</th><th>평균 점수</th></tr></thead><tbody>
+  ${['선비','무장','도련님','상인','낙방'].filter(k=>st.app[k]).map(k=>`<tr><td>${ORIGINS[k]?ORIGINS[k].icon:''} ${k}</td><td>${st.app[k]}</td><td>${pct(st.win[k]||0,st.app[k])}</td><td>${(st.sc[k]/st.app[k]).toFixed(1)}</td></tr>`).join('')}</tbody></table>
+  <table class="stack"><thead><tr><th>붕당</th><th>등장</th><th>승률</th></tr></thead><tbody>
+  ${PARTIES.map(k=>`<tr><td>${PARTY_INFO[k].icon} ${k}</td><td>${st.papp[k]||0}</td><td>${pct(st.pwin[k]||0,st.papp[k])}</td></tr>`).join('')}</tbody></table>`;
+  $('#simBtn').disabled=false;
+};
+}
+</script>
+</body>
+</html>
